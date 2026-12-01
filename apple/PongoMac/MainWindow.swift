@@ -174,6 +174,10 @@ private struct Sidebar: View {
             Label {
                 HStack(spacing: 4) {
                     Text(playlist.title).lineLimit(1)
+                    if playlist.isShared {
+                        Image(systemName: "person.2.fill").font(.system(size: 9)).foregroundStyle(Color.pongoTeal)
+                            .help("\(L10n.sharedwith) \(playlist.members.map(\.name).formatted(.list(type: .and)))")
+                    }
                     // Offline playlists live on this Mac only; downloaded ones play without the server
                     if kind == .offline || model.downloadedPlaylists.contains(playlist.id) {
                         Spacer(minLength: 0)

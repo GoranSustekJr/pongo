@@ -9,6 +9,7 @@ extension L10n {
     static var `addedby`: String { tr("addedby") }
     static var `addedtolibrary`: String { tr("addedtolibrary") }
     static var `addedtoplaylist`: String { tr("addedtoplaylist") }
+    static var `addfriends`: String { tr("addfriends") }
     static var `addsongtoplaylist`: String { tr("addsongtoplaylist") }
     static var `addtolibrary`: String { tr("addtolibrary") }
     static var `addtoplaylist`: String { tr("addtoplaylist") }
@@ -75,6 +76,7 @@ extension L10n {
     static var `clearyouraudioplayercache`: String { tr("clearyouraudioplayercache") }
     static var `close`: String { tr("close") }
     static var `closeplayer`: String { tr("closeplayer") }
+    static var `collabhint`: String { tr("collabhint") }
     static var `compilations`: String { tr("compilations") }
     static var `connect`: String { tr("connect") }
     static var `connecting`: String { tr("connecting") }
@@ -126,6 +128,7 @@ extension L10n {
     static var `edit`: String { tr("edit") }
     static var `editplaylist`: String { tr("editplaylist") }
     static var `editplaylistbody`: String { tr("editplaylistbody") }
+    static var `editwithfriends`: String { tr("editwithfriends") }
     static var `email`: String { tr("email") }
     static var `enablelyrics`: String { tr("enablelyrics") }
     static var `enableusageoflyrics`: String { tr("enableusageoflyrics") }
@@ -250,6 +253,8 @@ extension L10n {
     static var `lastadded`: String { tr("lastadded") }
     static var `lastlistenedto`: String { tr("lastlistenedto") }
     static var `lasttoqueue`: String { tr("lasttoqueue") }
+    static var `leaveplaylist`: String { tr("leaveplaylist") }
+    static var `leaveplaylistbody`: String { tr("leaveplaylistbody") }
     static var `leavesession`: String { tr("leavesession") }
     static var `leftalignment`: String { tr("leftalignment") }
     static var `lefttextalign`: String { tr("lefttextalign") }
@@ -300,12 +305,14 @@ extension L10n {
     static var `newplaylist`: String { tr("newplaylist") }
     static var `newplaylistlocal`: String { tr("newplaylistlocal") }
     static var `newreleases`: String { tr("newreleases") }
+    static var `newsharedplaylist`: String { tr("newsharedplaylist") }
     static var `next`: String { tr("next") }
     static var `nextinqueue`: String { tr("nextinqueue") }
     static var `noalbums`: String { tr("noalbums") }
     static var `nofollowedplaylists`: String { tr("nofollowedplaylists") }
     static var `nofollowers`: String { tr("nofollowers") }
     static var `nofriendstoinvite`: String { tr("nofriendstoinvite") }
+    static var `nofriendstoshare`: String { tr("nofriendstoshare") }
     static var `nolyricsavailable`: String { tr("nolyricsavailable") }
     static var `nopeoplefound`: String { tr("nopeoplefound") }
     static var `noplainlyrics`: String { tr("noplainlyrics") }
@@ -329,6 +336,7 @@ extension L10n {
     static var `nowonprofile`: String { tr("nowonprofile") }
     static var `nowplaying`: String { tr("nowplaying") }
     static var `nowplayingon`: String { tr("nowplayingon") }
+    static var `nowsharedwith`: String { tr("nowsharedwith") }
     static var `off`: String { tr("off") }
     static var `offline`: String { tr("offline") }
     static var `offlineplaylist`: String { tr("offlineplaylist") }
@@ -350,7 +358,9 @@ extension L10n {
     static var `passwordrules`: String { tr("passwordrules") }
     static var `pause`: String { tr("pause") }
     static var `pausedhere`: String { tr("pausedhere") }
+    static var `peopleinplaylist`: String { tr("peopleinplaylist") }
     static var `personnotfound`: String { tr("personnotfound") }
+    static var `pickfriends`: String { tr("pickfriends") }
     static var `picklines`: String { tr("picklines") }
     static var `plain`: String { tr("plain") }
     static var `play`: String { tr("play") }
@@ -394,6 +404,7 @@ extension L10n {
     static var `privacypolicy`: String { tr("privacypolicy") }
     static var `profile`: String { tr("profile") }
     static var `queue`: String { tr("queue") }
+    static var `radioof`: String { tr("radioof") }
     static var `recentsearches`: String { tr("recentsearches") }
     static var `recommendations`: String { tr("recommendations") }
     static var `recommendationsdisabled`: String { tr("recommendationsdisabled") }
@@ -409,6 +420,8 @@ extension L10n {
     static var `removefromlibrary`: String { tr("removefromlibrary") }
     static var `removefromplaylist`: String { tr("removefromplaylist") }
     static var `removefromqueue`: String { tr("removefromqueue") }
+    static var `removeperson`: String { tr("removeperson") }
+    static var `removepersonbody`: String { tr("removepersonbody") }
     static var `removeplaylist`: String { tr("removeplaylist") }
     static var `removeselectedfromplaylist`: String { tr("removeselectedfromplaylist") }
     static var `removetrackfromplaylist`: String { tr("removetrackfromplaylist") }
@@ -460,6 +473,9 @@ extension L10n {
     static var `sessionrecap`: String { tr("sessionrecap") }
     static var `settings`: String { tr("settings") }
     static var `sharecode`: String { tr("sharecode") }
+    static var `sharedplaylist`: String { tr("sharedplaylist") }
+    static var `sharedwith`: String { tr("sharedwith") }
+    static var `sharefailed`: String { tr("sharefailed") }
     static var `sharelyrics`: String { tr("sharelyrics") }
     static var `sharesessioncode`: String { tr("sharesessioncode") }
     static var `shazamfailed`: String { tr("shazamfailed") }
@@ -500,6 +516,7 @@ extension L10n {
     static var `songsplayed`: String { tr("songsplayed") }
     static var `start`: String { tr("start") }
     static var `startpage`: String { tr("startpage") }
+    static var `startradio`: String { tr("startradio") }
     static var `startsession`: String { tr("startsession") }
     static var `stats`: String { tr("stats") }
     static var `statsdescription`: String { tr("statsdescription") }

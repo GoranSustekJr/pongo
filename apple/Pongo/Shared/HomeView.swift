@@ -264,8 +264,8 @@ struct RecommendationsView: View {
         do {
             let fresh = try await model.catalog.homeFeed(
                 history: (try? await model.database.playedTracks(limit: 50)) ?? [], market: settings.market,
-                // The region the device is set to, for its country's charts
-                locale: settings.locale, country: Locale.current.region?.identifier,
+                // The market the user chose, for that country's charts
+                locale: settings.locale, country: settings.market,
                 categoryCount: settings.categoryCount,
                 includeHistory: settings.enableHistory, includeCategories: settings.enableCategories)
             withAnimation(.easeInOut(duration: 0.3)) { feed = fresh }

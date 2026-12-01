@@ -35,6 +35,18 @@ import WidgetKit
             return .result()
         }
     }
+
+    /// Goes back to the previous song, or the start of this one, from a widget.
+    struct SkipToPreviousIntent: AppIntent {
+        static let title: LocalizedStringResource = "Previous song"
+        static let isDiscoverable = false
+
+        func perform() async throws -> some IntentResult {
+            DistributedNotificationCenter.default().postNotificationName(
+                PongoWidgetKind.skipToPrevious, object: nil, deliverImmediately: true)
+            return .result()
+        }
+    }
 #else
     import UIKit
 
@@ -81,6 +93,9 @@ extension WidgetSnapshot {
     func label(_ key: String, _ fallback: String) -> String { labels[key] ?? fallback }
 }
 
+#if os(iOS)
+// The iPhone's layouts; the Mac has its own in MacWidgets.
+
 // MARK: - Now playing
 
 /// The song playing, with play or pause and next.
@@ -92,11 +107,7 @@ struct NowPlayingWidget: Widget {
         }
         .configurationDisplayName("Now Playing")
         .description("The song playing in Pongo.")
-        #if os(macOS)
-            .supportedFamilies([.systemSmall, .systemMedium])
-        #else
-            .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
-        #endif
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
     }
 }
 
@@ -259,9 +270,11 @@ private struct TopSongsWidgetView: View {
     }
 }
 
+#endif
+
 // MARK: - Pieces
 
-private struct WidgetCover: View {
+struct WidgetCover: View {
     let data: Data?
     let side: CGFloat
     let radius: CGFloat
@@ -280,7 +293,7 @@ private struct WidgetCover: View {
     }
 }
 
-private func rgbColor(_ rgb: [Double], fallback: Color = Color(white: 0.15)) -> Color {
+func rgbColor(_ rgb: [Double], fallback: Color = Color(white: 0.15)) -> Color {
     guard rgb.count == 3 else { return fallback }
     return Color(red: rgb[0], green: rgb[1], blue: rgb[2])
 }

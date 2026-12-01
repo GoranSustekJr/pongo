@@ -75,6 +75,12 @@ struct UserPlaylistsView: View {
                                         Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.pongoTeal)
                                     }
                                     Text("\(counts[entry.id] ?? 0) \(L10n.plustracks)")
+                                    if entry.playlist.isShared {
+                                        Text("·")
+                                        Image(systemName: "person.2.fill").foregroundStyle(Color.pongoTeal)
+                                        Text(entry.playlist.members.map(\.name).formatted(.list(type: .and)))
+                                            .lineLimit(1)
+                                    }
                                 }
                                 .font(.system(size: 13)).foregroundStyle(.secondary)
                             }
@@ -82,7 +88,11 @@ struct UserPlaylistsView: View {
                     }
                     .groupedRowBackground()
                     .swipeActions {
-                        Button(L10n.delete, systemImage: "trash", role: .destructive) { deleting = entry }
+                        Button(
+                            entry.playlist.isShared ? L10n.leaveplaylist : L10n.delete,
+                            systemImage: entry.playlist.isShared ? "rectangle.portrait.and.arrow.right" : "trash",
+                            role: .destructive
+                        ) { deleting = entry }
                     }
                 }
             }
@@ -126,10 +136,15 @@ struct UserPlaylistsView: View {
             .presentationDetents([.medium, .large])
         }
         .confirmationDialog(
-            L10n.removeplaylist, isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } },
+            deleting?.playlist.isShared == true ? L10n.leaveplaylist : L10n.removeplaylist,
+            isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } },
             titleVisibility: .visible, presenting: deleting
         ) { entry in
-            Button(L10n.delete, role: .destructive) { Task { await delete(entry) } }
+            Button(entry.playlist.isShared ? L10n.leaveplaylist : L10n.delete, role: .destructive) {
+                Task { await delete(entry) }
+            }
+        } message: { entry in
+            if entry.playlist.isShared { Text(L10n.leaveplaylistbody) }
         }
         .task(id: model.libraryRevision) {
             var entries: [Entry] = []
@@ -184,6 +199,10 @@ struct UserPlaylistView: View {
     @State private var preparing = false
     /// Whether the playlist shows on the user's profile.
     @State private var shared = false
+    /// Shows who's in the playlist, or whom to share it with.
+    @State private var sharing = false
+    /// In a shared playlist, who added each song.
+    @State private var addedBy: [String: String] = [:]
 
     init(kind: PlaylistKind, playlist: UserPlaylist) {
         self.kind = kind
@@ -206,7 +225,9 @@ struct UserPlaylistView: View {
         CollectionScreen(
             title: playlist.title,
             subtitle: "\(shown.count) \(L10n.plustracks)"
-                + (kind == .online && model.downloadedPlaylists.contains(playlist.id) ? " · \(L10n.downloaded)" : ""),
+                + (kind == .online && model.downloadedPlaylists.contains(playlist.id) ? " · \(L10n.downloaded)" : "")
+                + (playlist.isShared
+                    ? " · \(L10n.sharedwith) \(playlist.members.map(\.name).formatted(.list(type: .and)))" : ""),
             coverData: playlist.cover
         ) {
             PlayShuffleBar(collectionID: collectionID, canShuffle: shown.count > missing.count) {
@@ -240,7 +261,7 @@ struct UserPlaylistView: View {
                 TrackList(
                     tracks: listed, collectionID: collectionID, missing: Set(notOnServer), hidden: hidden,
                     explainsMissing: true, failed: availability.failed,
-                    showsAlbum: kind == .online, remove: { removing = $0 }
+                    showsAlbum: kind == .online, addedBy: addedBy, remove: { removing = $0 }
                 ) { index in
                     let track = listed[index]
                     guard let position = shown.firstIndex(of: track) else { return }
@@ -261,6 +282,14 @@ struct UserPlaylistView: View {
             Button(L10n.taptochange, systemImage: "photo") { pickingCover = true }
             if kind == .online, model.auth.isSignedIn {
                 Button(
+                    playlist.isShared ? L10n.peopleinplaylist : L10n.editwithfriends,
+                    systemImage: playlist.isShared ? "person.2.fill" : "person.2.badge.plus"
+                ) {
+                    sharing = true
+                }
+            }
+            if kind == .online, model.auth.isSignedIn {
+                Button(
                     shared ? L10n.hidefromprofile : L10n.showonprofile,
                     systemImage: shared ? "person.crop.circle.badge.xmark" : "person.crop.circle.badge.checkmark"
                 ) {
@@ -279,7 +308,16 @@ struct UserPlaylistView: View {
                 }
             }
             Divider()
-            Button(L10n.delete, systemImage: "trash", role: .destructive) { confirmDelete = true }
+            if playlist.isShared {
+                Button(L10n.leaveplaylist, systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    confirmDelete = true
+                }
+            } else {
+                Button(L10n.delete, systemImage: "trash", role: .destructive) { confirmDelete = true }
+            }
+        }
+        .sheet(isPresented: $sharing) {
+            SharedPlaylistSheet(playlist: playlist) { confirmDelete = true }
         }
         .sheet(isPresented: $editing) {
             TrackEditor(
@@ -318,8 +356,15 @@ struct UserPlaylistView: View {
             Button(L10n.cancel, role: .cancel) {}
             Button(L10n.change) { Task { await rename() } }
         }
-        .confirmationDialog(L10n.removeplaylist, isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button(L10n.delete, role: .destructive) { Task { await deletePlaylist() } }
+        .confirmationDialog(
+            playlist.isShared ? L10n.leaveplaylist : L10n.removeplaylist, isPresented: $confirmDelete,
+            titleVisibility: .visible
+        ) {
+            Button(playlist.isShared ? L10n.leaveplaylist : L10n.delete, role: .destructive) {
+                Task { await deletePlaylist() }
+            }
+        } message: {
+            if playlist.isShared { Text(L10n.leaveplaylistbody) }
         }
         .confirmationDialog(L10n.removedownload, isPresented: $confirmRemoveDownload, titleVisibility: .visible) {
             Button(L10n.removedownload, role: .destructive) {
@@ -339,6 +384,8 @@ struct UserPlaylistView: View {
         .photosPicker(isPresented: $pickingCover, selection: $pickedCover, matching: .images)
         .onChange(of: pickedCover) { Task { await setCover() } }
         .task(id: model.libraryRevision) { await load() }
+        // A shared playlist shows what friends changed since the last sync
+        .task { if playlist.isShared { await model.sync.sync() } }
         .onChange(of: missing.isEmpty) { if missing.isEmpty { onlyMissing = false } }
     }
 
@@ -378,7 +425,16 @@ struct UserPlaylistView: View {
     private func load() async {
         let database = model.database
         if kind == .online {
+            // A sync may have renamed it, changed who's in it, or taken it away
+            if let fresh = try? await database.onlinePlaylists() {
+                guard let current = fresh.first(where: { $0.id == playlist.id }) else {
+                    if loaded { dismiss() }
+                    return
+                }
+                playlist = current
+            }
             let entries = (try? await database.onlineTracks(playlist.id)) ?? []
+            addedBy = model.addedByNames(playlist, entries)
             tracks = entries.map(\.track)
             hidden = Dictionary(entries.map { ($0.stid, $0.hidden) }) { first, _ in first }
             if !tracks.isEmpty, let found = try? await model.catalog.availability(tracks.map(\.id)) {
@@ -533,6 +589,9 @@ struct PlaylistCreateForm: View {
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var pickingPhoto = false
     @State private var working = false
+    /// Friends to share the new playlist with.
+    @State private var friends: Set<String> = []
+    @State private var pickingFriends = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -569,6 +628,21 @@ struct PlaylistCreateForm: View {
                 .padding(.horizontal, 16)
                 .glassEffect(.regular, in: .capsule)
                 .padding(.horizontal, 30)
+            if kind == .online, model.auth.isSignedIn {
+                Button {
+                    pickingFriends = true
+                } label: {
+                    Label(
+                        friends.isEmpty ? L10n.editwithfriends : "\(L10n.sharedwith) \(friends.count)",
+                        systemImage: friends.isEmpty ? "person.2.badge.plus" : "person.2.fill"
+                    )
+                    .font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, 6)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .tint(friends.isEmpty ? .primary : .pongoTeal)
+            }
             Button {
                 Task { await create() }
             } label: {
@@ -595,6 +669,25 @@ struct PlaylistCreateForm: View {
                 cover = PlatformImage(data: data)?.squareThumbnail(side: 600)
             }
         }
+        .sheet(isPresented: $pickingFriends) {
+            NavigationStack {
+                List {
+                    Section {
+                        Text(L10n.collabhint).font(.system(size: 14)).foregroundStyle(.secondary)
+                    }
+                    Section(L10n.pickfriends) { FriendPicker(selected: $friends) }
+                }
+                .navigationTitle(L10n.editwithfriends)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button(L10n.done) { pickingFriends = false } }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            #if os(macOS)
+                .frame(minWidth: 400, minHeight: 420)
+            #endif
+        }
         .onAppear { focused = true }
     }
 
@@ -607,6 +700,9 @@ struct PlaylistCreateForm: View {
             data = await ImagePipeline.shared.image(for: initialCover)?.squareThumbnail(side: 300)
         }
         guard let id = await model.createPlaylist(kind, title: title, cover: data) else { return }
+        if !friends.isEmpty, let playlist = await model.playlists(.online).first(where: { $0.id == id }) {
+            _ = await model.sharePlaylist(playlist, with: Array(friends))
+        }
         await created(id)
     }
 }

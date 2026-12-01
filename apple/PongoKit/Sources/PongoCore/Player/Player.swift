@@ -462,6 +462,36 @@ public final class Player {
         reportQueueToMix()
     }
 
+    /// Where a radio of the track with [stid] plays from.
+    public static func radioID(of stid: String) -> String { "radio.\(stid)" }
+
+    /// Plays a radio of [track]: the track, then songs like it for as long as
+    /// it plays. When [track] plays already, it goes on without starting
+    /// over, and only what comes after it changes.
+    public func startRadio(from track: Track) async {
+        let collectionID = Self.radioID(of: track.id)
+        guard remote == nil, var item = current, item.stid == track.id else {
+            await playMix(collectionID, seeds: [track])
+            return
+        }
+        _ = startNewQueue()
+        // The radio keeps to the kind of music of the songs that aren't from
+        // the mix, so it starts from this one alone
+        item.collectionID = collectionID
+        item.isMix = false
+        item.isQueued = false
+        item.contextIndex = nil
+        queue.setShuffle(false)
+        queue.replace(with: [item], startingAt: 0)
+        canShuffle = true
+        queueMatchesCollection = false
+        reindexLoaded()
+        refreshNext()
+        mix.start()
+        reportQueueToMix()
+        saveState()
+    }
+
     private func startMixIfWanted() {
         guard preferences.startMix else { return }
         queue.setShuffle(false)
@@ -628,7 +658,8 @@ public final class Player {
         return QueueItem(track: track, collectionID: collectionID, duration: duration)
     }
 
-    /// Inserts [track] after the current entry and those queued before it.
+    /// Queues [track] right after the current entry, before the songs queued
+    /// already: the first of "Next in queue".
     public func addNext(_ track: Track, collectionID: String, by user: String? = nil) async {
         if let remote, remote(.add(track: track, next: true)) { return }
         guard var item = await queueEntry(for: track, collectionID: collectionID) else { return }
@@ -636,17 +667,24 @@ public final class Player {
         item.addedBy = user ?? addingAs
         queueMatchesCollection = false
         let wasEmpty = queue.isEmpty
-        queue.insertNext(item)
+        queue.insertFirst(item)
         if wasEmpty { loadCurrent(autoplay: true) } else { refreshNext() }
+        reportQueueToMix()
     }
 
-    /// Appends [track] to the queue.
+    /// Queues [track] after the songs queued already, before the rest of
+    /// the collection: the last of "Next in queue".
     public func addLast(_ track: Track, collectionID: String, by user: String? = nil) async {
         if let remote, remote(.add(track: track, next: false)) { return }
         guard var item = await queueEntry(for: track, collectionID: collectionID) else { return }
+        item.isQueued = true
         item.addedBy = user ?? addingAs
         queueMatchesCollection = false
-        append(item)
+        let wasEmpty = queue.isEmpty
+        queue.insertNext(item)
+        if wasEmpty { loadCurrent(autoplay: true) } else { refreshNext() }
+        reportQueueToMix()
+        Task { await gains.prefetch([item.stid]) }
     }
 
     /// Puts [item] at [position] of the play order, before the current entry.
@@ -704,10 +742,11 @@ public final class Player {
         saveState()
     }
 
-    /// Moves entries in play order, as a list's move gives them.
-    public func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
-        if let remote, remote(.move(from: Array(offsets), to: destination)) { return }
-        queue.move(fromOffsets: offsets, toOffset: destination)
+    /// Moves entries in play order, as a list's move gives them, into [part]
+    /// of the queue when one is given.
+    public func move(fromOffsets offsets: IndexSet, toOffset destination: Int, into part: QueuePart? = nil) {
+        if let remote, remote(.move(from: Array(offsets), to: destination, part: part)) { return }
+        queue.move(fromOffsets: offsets, toOffset: destination, into: part)
         queueMatchesCollection = false
         reindexLoaded()
         refreshNext()

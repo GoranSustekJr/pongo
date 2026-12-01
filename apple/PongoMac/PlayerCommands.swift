@@ -154,6 +154,11 @@ struct PlayerCommands: Commands {
             }
             .keyboardShortcut("j", modifiers: [.command, .option])
             .disabled(track?.artists.isEmpty ?? true)
+            Button(L10n.startradio) {
+                if let track { model.startRadio(track) }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .disabled(!(track.map(model.canStartRadio) ?? false))
             Button(L10n.wrongversion) { model.versionRequest = track }
                 .disabled(!(track?.id.allSatisfy(\.isNumber) ?? false))
         }

@@ -15,6 +15,8 @@ struct TrackRow: View {
     var hidden = false
     /// Says why the track isn't on the server, where that matters.
     var serverNote: ServerNote?
+    /// In a shared playlist, the friend who added it.
+    var addedBy: String?
 
     var body: some View {
         let current = model.player.current
@@ -26,6 +28,12 @@ struct TrackRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.name).font(.system(size: 16.5, weight: .semibold))
                 Text(track.artistNames).font(.system(size: 12.5)).opacity(0.78)
+                if let addedBy {
+                    Label("\(L10n.addedby) \(addedBy)", systemImage: "person.fill")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.pongoTeal)
+                        .labelStyle(.titleAndIcon)
+                }
                 if let serverNote {
                     Label(serverNote.text, systemImage: serverNote.systemImage)
                         .font(.system(size: 11.5, weight: .medium))
@@ -185,6 +193,8 @@ struct TrackList: View {
     /// Why the server couldn't download some of the missing tracks.
     var failed: [String: DownloadFailure] = [:]
     var showsAlbum = true
+    /// In a shared playlist, who added each song, by its ID.
+    var addedBy: [String: String] = [:]
     /// Removes a track from the user's playlist, from its menu; nil elsewhere.
     var remove: ((Track) -> Void)?
     var play: (Int) -> Void
@@ -259,7 +269,8 @@ struct TrackList: View {
                     TrackRow(
                         track: track, collectionID: collectionID, available: available,
                         hidden: hidden[track.id] == true,
-                        serverNote: explainsMissing && !available ? ServerNote(failure: failed[track.id]) : nil)
+                        serverNote: explainsMissing && !available ? ServerNote(failure: failed[track.id]) : nil,
+                        addedBy: addedBy[track.id])
                 }
                 .buttonStyle(.row)
                 #if os(macOS)
@@ -343,6 +354,9 @@ struct TrackMenu: View {
         Button(L10n.lasttoqueue, systemImage: "text.line.last.and.arrowtriangle.forward") {
             Haptics.tap()
             Task { await model.player.addLast(track, collectionID: collectionID) }
+        }
+        if model.canStartRadio(track) {
+            Button(L10n.startradio, systemImage: "dot.radiowaves.left.and.right") { model.startRadio(track) }
         }
         if !track.isDownloaded {
             Divider()

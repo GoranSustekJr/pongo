@@ -16,6 +16,8 @@ final class WidgetPublisher {
     private var snapshot = WidgetSnapshot.load() ?? WidgetSnapshot()
     private var coverStid: String?
     private var statsTask: Task<Void, Never>?
+    /// The queue entries the widgets show as up next.
+    private var upNextIDs: [UUID] = []
 
     init(model: AppModel) {
         self.model = model
@@ -38,6 +40,10 @@ final class WidgetPublisher {
                 center.addObserver(forName: PongoWidgetKind.skipToNext, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.model?.player.skipToNext() }
                 },
+                center.addObserver(forName: PongoWidgetKind.skipToPrevious, object: nil, queue: .main) {
+                    [weak self] _ in
+                    MainActor.assumeIsolated { self?.model?.player.skipToPrevious() }
+                },
             ]
         #endif
     }
@@ -47,6 +53,9 @@ final class WidgetPublisher {
         withObservationTracking {
             _ = player.current?.stid
             _ = player.isPlaying
+            #if os(macOS)
+                _ = Self.upNext(of: player)
+            #endif
         } onChange: { [weak self] in
             Task { @MainActor in
                 await self?.playerChanged()
@@ -66,8 +75,28 @@ final class WidgetPublisher {
             }
             return
         }
-        let changed = coverStid != item.stid || snapshot.isPlaying != player.isPlaying
+        #if os(macOS)
+            let upNext = Self.upNext(of: player)
+            let queueChanged = upNext.map(\.id) != upNextIDs
+        #else
+            let queueChanged = false
+        #endif
+        let changed = coverStid != item.stid || snapshot.isPlaying != player.isPlaying || queueChanged
         guard changed else { return }
+        #if os(macOS)
+            if queueChanged {
+                upNextIDs = upNext.map(\.id)
+                var songs: [WidgetSnapshot.Song] = []
+                for next in upNext {
+                    var song = WidgetSnapshot.Song(title: next.track.name, artist: next.track.artistNames)
+                    song.cover = await Self.cover(next.track.coverURL(size: 150), side: 44)
+                    songs.append(song)
+                }
+                // The queue may have changed again meanwhile
+                guard upNextIDs == upNext.map(\.id) else { return }
+                snapshot.upNext = songs
+            }
+        #endif
         snapshot.isPlaying = player.isPlaying
         if coverStid != item.stid {
             coverStid = item.stid
@@ -83,6 +112,13 @@ final class WidgetPublisher {
             snapshot.nowPlaying = song
         }
         publish(PongoWidgetKind.nowPlaying)
+    }
+
+    /// The three entries after the one playing.
+    private static func upNext(of player: Player) -> [QueueItem] {
+        let queue = player.queue
+        guard let position = queue.position else { return [] }
+        return queue.playOrder.dropFirst(position + 1).prefix(3).map { queue.items[$0] }
     }
 
     /// Reloads this month's top songs, as a play counted.
@@ -113,10 +149,15 @@ final class WidgetPublisher {
     private func publish(_ kind: String) {
         snapshot.labels = [
             "nothingPlaying": L10n.nothingplaying, "topSongs": L10n.topsongs, "plays": L10n.plays,
-            "minutes": L10n.minuteslistened,
+            "minutes": L10n.minuteslistened, "upNext": L10n.upnext,
         ]
         snapshot.save()
-        WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        #if os(macOS)
+            // The Mac's overview widget shows both the song and the top songs
+            WidgetCenter.shared.reloadAllTimelines()
+        #else
+            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        #endif
     }
 
     private static func cover(_ url: URL?, side: CGFloat) async -> Data? {

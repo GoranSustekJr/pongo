@@ -18,63 +18,23 @@ struct QueuePanel: View {
     @State private var confirmHalt = false
     @State private var showsPlayed = false
 
-    private typealias Entry = (index: Int, item: QueueItem)
+    #if os(macOS)
+        /// The song being dragged to another place, which a Mac's list can't
+        /// do itself across the queue's parts.
+        @State private var drag: QueueDrag?
+        @State private var dragGeometry = DragGeometry()
+        @State private var dwell: Task<Void, Never>?
+        @State private var autoscroll: Task<Void, Never>?
+        @State private var scroll = ScrollPosition()
+        @GestureState private var pressing = false
+    #endif
+
+    private typealias Entry = QueueEntry
 
     var body: some View {
-        let queue = model.player.queue
-        let entries: [Entry] = queue.playOrder.map { ($0, queue.items[$0]) }
-        let position = queue.position ?? 0
-        let played = Array(entries.prefix(position))
-        let queued = Array(entries.dropFirst(position + 1).prefix(queue.queuedCount))
-        let collection = Array(entries.dropFirst(position + 1 + queued.count).prefix(queue.collectionCount))
-        let added = Array(entries.dropFirst(position + 1 + queued.count + collection.count))
+        let parts = QueueParts(model.player.queue)
         ScrollViewReader { proxy in
-            List {
-                if model.listening.isActive {
-                    VStack(spacing: 6) {
-                        ListeningBanner { model.showsListenTogether = true }
-                        if model.listening.state == .live { SessionActions() }
-                        if model.listening.isHost, !model.listening.suggestions.isEmpty { SuggestionsList() }
-                    }
-                        .listRowInsets(EdgeInsets(top: 0, leading: 15, bottom: 6, trailing: 15))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .moveDisabled(true)
-                }
-                if !played.isEmpty {
-                    playedToggle(count: played.count)
-                    if showsPlayed { rows(played, base: 0, dimmed: true) }
-                }
-                if !queued.isEmpty {
-                    header(L10n.nextinqueue) {
-                        EmptyView()
-                    } trailing: {
-                        Button(L10n.clear) {
-                            Haptics.tap()
-                            model.player.remove(at: queued.map(\.index))
-                        }
-                    }
-                    rows(queued, base: position + 1, dimmed: false)
-                }
-                if !collection.isEmpty || (added.isEmpty && model.player.isMixing) {
-                    header(L10n.upnext) { QueueSummary(upcoming: queued + collection + added) }
-                    rows(collection, base: position + 1 + queued.count, dimmed: false)
-                }
-                if !added.isEmpty {
-                    header(L10n.afterthat) {
-                        if collection.isEmpty {
-                            QueueSummary(upcoming: queued + added)
-                        } else {
-                            Text(L10n.afterthatdetail)
-                                .font(.system(size: 13))
-                                .foregroundStyle(.white.opacity(0.6))
-                        }
-                    }
-                    rows(added, base: position + 1 + queued.count + collection.count, dimmed: false)
-                }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
+            entryList(parts)
             .scrollIndicators(.hidden)
             #if os(iOS)
                 .contentMargins(.top, 84, for: .scrollContent)
@@ -95,7 +55,7 @@ struct QueuePanel: View {
             .ignoresSafeArea(edges: .bottom)
             .onAppear {
                 // Opens at what plays next, with what played folded away above it
-                if let next = (queued + collection + added).first {
+                if let next = parts.upcoming.first {
                     proxy.scrollTo(next.item.id, anchor: UnitPoint(x: 0.5, y: 0.15))
                 }
             }
@@ -120,10 +80,87 @@ struct QueuePanel: View {
         }
         .animation(.snappy, value: editing)
         .animation(.snappy, value: showsPlayed)
-        .animation(.snappy, value: queue.items.map(\.id))
+        .animation(.snappy, value: model.player.queue.items.map(\.id))
     }
 
     // MARK: - Sections
+
+    /// The queue's entries: in a list on an iPhone, which reorders them
+    /// within their part; on a Mac in a stack whose rows drag between parts.
+    @ViewBuilder private func entryList(_ parts: QueueParts) -> some View {
+        #if os(iOS)
+            List {
+                if model.listening.isActive {
+                    listeningBanner
+                        .listRowInsets(EdgeInsets(top: 0, leading: 15, bottom: 6, trailing: 15))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .moveDisabled(true)
+                }
+                if !parts.played.isEmpty {
+                    playedToggle(count: parts.played.count)
+                    if showsPlayed { rows(parts.played, base: 0, dimmed: true) }
+                }
+                ForEach(shownParts(parts, dragging: false), id: \.self) { part in
+                    partHeader(part, parts)
+                    rows(parts[part], base: parts.base(of: part), dimmed: false)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+        #else
+            dragList(parts)
+        #endif
+    }
+
+    private var listeningBanner: some View {
+        VStack(spacing: 6) {
+            ListeningBanner { model.showsListenTogether = true }
+            if model.listening.state == .live { SessionActions() }
+            if model.listening.isHost, !model.listening.suggestions.isEmpty { SuggestionsList() }
+        }
+    }
+
+    /// The parts after the current entry that show: those holding entries,
+    /// the collection's while a mix fills it, and while dragging, the songs
+    /// queued next too, so one can go there.
+    private func shownParts(_ parts: QueueParts, dragging: Bool) -> [QueuePart] {
+        QueuePart.allCases.filter { part in
+            switch part {
+            case .queued: dragging || !parts.queued.isEmpty
+            case .collection: !parts.collection.isEmpty || (parts.added.isEmpty && model.player.isMixing)
+            case .added: !parts.added.isEmpty
+            }
+        }
+    }
+
+    @ViewBuilder private func partHeader(_ part: QueuePart, _ parts: QueueParts) -> some View {
+        switch part {
+        case .queued:
+            header(L10n.nextinqueue) {
+                EmptyView()
+            } trailing: {
+                if !parts.queued.isEmpty {
+                    Button(L10n.clear) {
+                        Haptics.tap()
+                        model.player.remove(at: parts.queued.map(\.index))
+                    }
+                }
+            }
+        case .collection:
+            header(L10n.upnext) { QueueSummary(upcoming: parts.upcoming) }
+        case .added:
+            header(L10n.afterthat) {
+                if parts.collection.isEmpty {
+                    QueueSummary(upcoming: parts.queued + parts.added)
+                } else {
+                    Text(L10n.afterthatdetail)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
+        }
+    }
 
     private func header(
         _ title: String, @ViewBuilder subtitle: () -> some View = { EmptyView() },
@@ -230,6 +267,9 @@ struct QueuePanel: View {
             Button(favourite ? L10n.unlike : L10n.like, systemImage: favourite ? "heart.fill" : "heart") {
                 Task { await model.toggleFavourite(item.track) }
             }
+            if model.canStartRadio(item.track) {
+                Button(L10n.startradio, systemImage: "dot.radiowaves.left.and.right") { model.startRadio(item.track) }
+            }
             Button(L10n.addtoplaylist, systemImage: "music.note.list") {
                 Task { await model.addToPlaylist([item.track]) }
             }
@@ -249,6 +289,10 @@ struct QueuePanel: View {
 
     private func tap(_ item: QueueItem, index: Int) {
         let player = model.player
+        #if os(macOS)
+            // Letting go of a dragged song isn't a click on the one under it
+            if Date.now.timeIntervalSince(dragGeometry.droppedAt) < 0.3 { return }
+        #endif
         if editing {
             if !selection.insert(item.id).inserted { selection.remove(item.id) }
         } else if index == player.queue.currentIndex {
@@ -408,6 +452,415 @@ struct QueuePanel: View {
         Task { await model.addToPlaylist(tracks, kind: .offline) }
     }
 }
+
+/// An entry of the queue and its index in the queue's items.
+private typealias QueueEntry = (index: Int, item: QueueItem)
+
+/// The queue's entries in play order, split into its parts.
+private struct QueueParts {
+    let position: Int
+    let played: [QueueEntry]
+    let queued: [QueueEntry]
+    let collection: [QueueEntry]
+    let added: [QueueEntry]
+
+    init(_ queue: PlaybackQueue) {
+        let entries: [QueueEntry] = queue.playOrder.map { ($0, queue.items[$0]) }
+        position = queue.position ?? 0
+        played = Array(entries.prefix(position))
+        queued = Array(entries.dropFirst(position + 1).prefix(queue.queuedCount))
+        collection = Array(entries.dropFirst(position + 1 + queued.count).prefix(queue.collectionCount))
+        added = Array(entries.dropFirst(position + 1 + queued.count + collection.count))
+    }
+
+    var upcoming: [QueueEntry] { queued + collection + added }
+
+    subscript(part: QueuePart) -> [QueueEntry] {
+        switch part {
+        case .queued: queued
+        case .collection: collection
+        case .added: added
+        }
+    }
+
+    /// Where [part] starts in the play order.
+    func base(of part: QueuePart) -> Int {
+        switch part {
+        case .queued: position + 1
+        case .collection: position + 1 + queued.count
+        case .added: position + 1 + queued.count + collection.count
+        }
+    }
+}
+
+#if os(macOS)
+    // MARK: - Dragging on a Mac
+
+    /// A song being dragged to another place in the queue.
+    private struct QueueDrag: Equatable {
+        var item: QueueItem
+        /// Where it was picked up, and where it drops if let go now.
+        var origin: QueueSlot
+        var slot: QueueSlot
+        /// How far below the row's top it was grabbed.
+        var grab: CGFloat
+        /// The pointer's height in the list's visible area.
+        var pointer: CGFloat
+        /// The slot across a part's header the song is pushed toward, which it
+        /// moves to after a moment there or a harder push.
+        var crossing: QueueSlot?
+    }
+
+    /// A place in a part of the queue, counted without the dragged song.
+    private struct QueueSlot: Hashable {
+        var part: QueuePart
+        var index: Int
+    }
+
+    /// Where the rows and headers are in the list's visible area, kept out of
+    /// the view's state so scrolling doesn't redraw the queue.
+    private final class DragGeometry {
+        var rows: [UUID: CGRect] = [:]
+        var headers: [QueuePart: CGRect] = [:]
+        var gap: CGRect?
+        var scroll: ScrollGeometry?
+        /// Whether the press dragging now started off any song that moves.
+        var refused = false
+        var droppedAt = Date.distantPast
+    }
+
+    private enum DragRow: Identifiable {
+        case entry(QueueEntry)
+        /// The empty place the dragged song drops into.
+        case gap
+
+        var id: AnyHashable {
+            switch self {
+            case .entry(let entry): AnyHashable(entry.item.id)
+            case .gap: AnyHashable("gap")
+            }
+        }
+    }
+
+    /// Fills over [seconds] while a dragged song waits at a part's header,
+    /// showing when it goes across.
+    private struct DwellBar: View {
+        let seconds: Double
+        let color: Color
+        @State private var filled = false
+
+        var body: some View {
+            Capsule()
+                .fill(color)
+                .frame(height: 3)
+                .scaleEffect(x: filled ? 1 : 0, anchor: .leading)
+                .onAppear { withAnimation(.linear(duration: seconds)) { filled = true } }
+        }
+    }
+
+    extension QueuePanel {
+        fileprivate static let viewport = "queue.viewport"
+        fileprivate static let rowHeight: CGFloat = 85
+        fileprivate static let rowInsets = EdgeInsets(top: 0, leading: 15, bottom: 0, trailing: 12)
+        /// How far past a part's header a song has to be pushed to cross it at
+        /// once, and how long it otherwise waits there before crossing.
+        fileprivate static let push: CGFloat = 56
+        fileprivate static let dwellSeconds = 0.6
+        /// How close to the list's top or bottom a dragged song scrolls it.
+        fileprivate static let scrollEdge: CGFloat = 60
+
+        /// The queue in a stack rather than a list, so a song held and dragged
+        /// floats over it and the others make room. Within a part it moves
+        /// freely; at a part's header it holds back, and crosses into the next
+        /// part only after waiting there or being pushed further.
+        fileprivate func dragList(_ parts: QueueParts) -> some View {
+            let dragging = drag != nil
+            return ScrollView {
+                LazyVStack(spacing: 0) {
+                    if model.listening.isActive {
+                        listeningBanner.padding(EdgeInsets(top: 0, leading: 15, bottom: 6, trailing: 15))
+                    }
+                    if !parts.played.isEmpty {
+                        playedToggle(count: parts.played.count)
+                            .padding(EdgeInsets(top: 0, leading: 15, bottom: 4, trailing: 15))
+                        if showsPlayed {
+                            ForEach(parts.played, id: \.item.id) { entry in
+                                row(entry, dimmed: true).padding(Self.rowInsets)
+                            }
+                        }
+                    }
+                    ForEach(shownParts(parts, dragging: dragging), id: \.self) { part in
+                        let crossed = crossedHeader == part
+                        partHeader(part, parts)
+                            .scaleEffect(crossed ? 1.04 : 1, anchor: .leading)
+                            .padding(EdgeInsets(top: 0, leading: 15, bottom: 4, trailing: 15))
+                            .overlay(alignment: .bottom) {
+                                if crossed {
+                                    DwellBar(seconds: Self.dwellSeconds, color: model.nowPlaying.accent)
+                                        .padding(.horizontal, 15)
+                                }
+                            }
+                            .animation(.snappy(duration: 0.2), value: crossed)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.viewport)) } action: {
+                                dragGeometry.headers[part] = $0
+                            }
+                        ForEach(dragRows(part, parts)) { dragRow in
+                            switch dragRow {
+                            case .entry(let entry):
+                                row(entry, dimmed: false)
+                                    .padding(Self.rowInsets)
+                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.viewport)) } action: {
+                                        dragGeometry.rows[entry.item.id] = $0
+                                    }
+                                    .onDisappear { dragGeometry.rows[entry.item.id] = nil }
+                            case .gap:
+                                gap
+                            }
+                        }
+                    }
+                }
+                .simultaneousGesture(reorder, isEnabled: !editing)
+                .animation(.snappy(duration: 0.28), value: drag?.slot)
+                .animation(.snappy(duration: 0.28), value: dragging)
+            }
+            .coordinateSpace(.named(Self.viewport))
+            .scrollPosition($scroll)
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+                dragGeometry.scroll = geometry
+                // Scrolled under a still pointer, the song is over other rows
+                if drag != nil { settle() }
+            }
+            .overlay(alignment: .top) { floatingRow }
+            // A drag the system cancelled still drops the song where it is
+            .onChange(of: pressing) { _, pressing in
+                if !pressing { drop() }
+            }
+        }
+
+        /// The rows of [part], with the gap where the dragged song would go.
+        private func dragRows(_ part: QueuePart, _ parts: QueueParts) -> [DragRow] {
+            guard let drag else { return parts[part].map { .entry($0) } }
+            var rows: [DragRow] = parts[part].filter { $0.item.id != drag.item.id }.map { .entry($0) }
+            if drag.slot.part == part { rows.insert(.gap, at: min(drag.slot.index, rows.count)) }
+            return rows
+        }
+
+        /// The header between the dragged song and the part it's pushed toward.
+        private var crossedHeader: QueuePart? {
+            guard let drag, let crossing = drag.crossing else { return nil }
+            let order = QueuePart.allCases
+            return order.firstIndex(of: crossing.part)! < order.firstIndex(of: drag.slot.part)!
+                ? drag.slot.part : crossing.part
+        }
+
+        private var gap: some View {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                .background(.white.opacity(0.06), in: .rect(cornerRadius: 16, style: .continuous))
+                .frame(height: Self.rowHeight)
+                .padding(EdgeInsets(top: 0, leading: 7, bottom: 0, trailing: 4))
+                .transition(.opacity)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.viewport)) } action: { frame in
+                    dragGeometry.gap = frame
+                    // Once the rows made room, the song may already be past the next one
+                    Task { settle() }
+                }
+        }
+
+        /// The dragged song, under the pointer.
+        @ViewBuilder private var floatingRow: some View {
+            if let drag {
+                QueueRow(item: drag.item, isCurrent: false, editing: false, selected: false) {}
+                    .padding(.horizontal, 8)
+                    .background(.white.opacity(0.14), in: .rect(cornerRadius: 16, style: .continuous))
+                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 16, style: .continuous))
+                    .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+                    .scaleEffect(1.03)
+                    .padding(EdgeInsets(top: 0, leading: 7, bottom: 0, trailing: 4))
+                    .offset(y: floatingTop(drag))
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+
+        /// Where the dragged song's top is: under the pointer, except that at
+        /// the edge of its part it lags behind, as the header holds it back.
+        private func floatingTop(_ drag: QueueDrag) -> CGFloat {
+            var center = drag.pointer - drag.grab + Self.rowHeight / 2
+            if let gap = dragGeometry.gap, isAtEdge(drag, toward: center - gap.midY) {
+                center = gap.midY + (center - gap.midY) * 0.4
+            }
+            return center - Self.rowHeight / 2
+        }
+
+        /// Whether the dragged song's gap is at the edge of its part that
+        /// [offset] points to, with another part beyond it.
+        private func isAtEdge(_ drag: QueueDrag, toward offset: CGFloat) -> Bool {
+            let parts = QueueParts(model.player.queue)
+            let shown = shownParts(parts, dragging: true)
+            guard let at = shown.firstIndex(of: drag.slot.part) else { return false }
+            if offset < 0 { return drag.slot.index == 0 && at > 0 }
+            let count = parts[drag.slot.part].filter { $0.item.id != drag.item.id }.count
+            return drag.slot.index >= count && at < shown.count - 1
+        }
+
+        private var reorder: some Gesture {
+            DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.viewport))
+                .updating($pressing) { _, pressing, _ in pressing = true }
+                .onChanged { value in
+                    if drag == nil {
+                        guard !dragGeometry.refused, pickUp(at: value.startLocation) else {
+                            dragGeometry.refused = true
+                            return
+                        }
+                    }
+                    drag?.pointer = value.location.y
+                    settle()
+                    scrollIfAtEdge()
+                }
+                .onEnded { _ in drop() }
+        }
+
+        /// Picks up the song still to play under [point], if any.
+        private func pickUp(at point: CGPoint) -> Bool {
+            let parts = QueueParts(model.player.queue)
+            for part in QueuePart.allCases {
+                for (offset, entry) in parts[part].enumerated() {
+                    guard let frame = dragGeometry.rows[entry.item.id], frame.contains(point) else { continue }
+                    let slot = QueueSlot(part: part, index: offset)
+                    dragGeometry.gap = frame
+                    drag = QueueDrag(item: entry.item, origin: slot, slot: slot, grab: point.y - frame.minY, pointer: point.y)
+                    return true
+                }
+            }
+            return false
+        }
+
+        /// Moves the gap toward the dragged song: past the rows it's dragged
+        /// over, and past a part's header only once the song has waited there
+        /// or is pushed further. One row at a time, since the rows' places
+        /// are known again only once they made room.
+        private func settle() {
+            guard var drag else { return }
+            let parts = QueueParts(model.player.queue)
+            let shown = shownParts(parts, dragging: true)
+            // It began playing meanwhile, or was removed
+            guard parts.upcoming.contains(where: { $0.item.id == drag.item.id }),
+                let at = shown.firstIndex(of: drag.slot.part)
+            else {
+                cancelDrag()
+                return
+            }
+            let entries = parts[drag.slot.part].filter { $0.item.id != drag.item.id }
+            drag.slot.index = min(drag.slot.index, entries.count)
+            let center = drag.pointer - drag.grab + Self.rowHeight / 2
+            var crossing: QueueSlot?
+            var pushedThrough = false
+            if drag.slot.index > 0, let above = dragGeometry.rows[entries[drag.slot.index - 1].item.id],
+                center < above.midY
+            {
+                drag.slot.index -= 1
+            } else if drag.slot.index < entries.count, let below = dragGeometry.rows[entries[drag.slot.index].item.id],
+                center > below.midY
+            {
+                drag.slot.index += 1
+            } else if drag.slot.index == 0, at > 0, let header = dragGeometry.headers[drag.slot.part],
+                center < header.minY
+            {
+                let part = shown[at - 1]
+                crossing = QueueSlot(part: part, index: parts[part].filter { $0.item.id != drag.item.id }.count)
+                pushedThrough = center < header.minY - Self.push
+            } else if drag.slot.index == entries.count, at < shown.count - 1,
+                let header = dragGeometry.headers[shown[at + 1]], center > header.maxY
+            {
+                crossing = QueueSlot(part: shown[at + 1], index: 0)
+                pushedThrough = center > header.maxY + Self.push
+            }
+            if let crossing, pushedThrough {
+                dwell?.cancel()
+                drag.slot = crossing
+                drag.crossing = nil
+                Haptics.edge()
+            } else if crossing != drag.crossing {
+                // Waiting at the header, it crosses after a moment
+                drag.crossing = crossing
+                dwell?.cancel()
+                if let crossing {
+                    dwell = Task {
+                        try? await Task.sleep(for: .seconds(Self.dwellSeconds))
+                        guard !Task.isCancelled, self.drag?.crossing == crossing else { return }
+                        self.drag?.slot = crossing
+                        self.drag?.crossing = nil
+                        Haptics.edge()
+                    }
+                }
+            }
+            if self.drag != drag { self.drag = drag }
+        }
+
+        /// How fast to scroll for the dragged song near the list's top or
+        /// bottom, in points a frame; negative is up.
+        private func scrollSpeed() -> CGFloat {
+            guard let drag, let geometry = dragGeometry.scroll else { return 0 }
+            let height = geometry.containerSize.height
+            if drag.pointer < Self.scrollEdge { return -(Self.scrollEdge - drag.pointer) * 0.3 }
+            if drag.pointer > height - Self.scrollEdge { return (drag.pointer - (height - Self.scrollEdge)) * 0.3 }
+            return 0
+        }
+
+        /// Scrolls the list while the dragged song is near its top or bottom.
+        private func scrollIfAtEdge() {
+            guard autoscroll == nil, scrollSpeed() != 0 else { return }
+            autoscroll = Task {
+                while !Task.isCancelled, drag != nil, let geometry = dragGeometry.scroll {
+                    let speed = scrollSpeed()
+                    if speed == 0 { break }
+                    let top = -geometry.contentInsets.top
+                    let bottom = max(
+                        top, geometry.contentSize.height - geometry.containerSize.height + geometry.contentInsets.bottom)
+                    let y = min(max(geometry.contentOffset.y + speed, top), bottom)
+                    if y != geometry.contentOffset.y { scroll.scrollTo(y: y) }
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+                autoscroll = nil
+            }
+        }
+
+        private func cancelDrag() {
+            dwell?.cancel()
+            autoscroll?.cancel()
+            drag = nil
+        }
+
+        /// Moves the dragged song into the part and place of its gap.
+        private func drop() {
+            dragGeometry.refused = false
+            guard let drag else { return }
+            cancelDrag()
+            dragGeometry.droppedAt = .now
+            let player = model.player
+            let queue = player.queue
+            guard drag.slot != drag.origin, let position = queue.position,
+                let source = queue.playOrder.firstIndex(where: { queue.items[$0].id == drag.item.id }),
+                source > position
+            else { return }
+            // Where the song goes in the play order without it
+            let parts = QueueParts(queue)
+            var target = position + 1
+            for part in QueuePart.allCases {
+                let count = parts[part].filter { $0.item.id != drag.item.id }.count
+                if part == drag.slot.part {
+                    target += min(drag.slot.index, count)
+                    break
+                }
+                target += count
+            }
+            withAnimation(.snappy(duration: 0.28)) {
+                player.move(fromOffsets: [source], toOffset: source < target ? target + 1 : target, into: drag.slot.part)
+            }
+        }
+    }
+#endif
 
 /// An entry of the queue: a big cover, title and artists, and the playing dot
 /// with a handle, or a checkmark while editing.

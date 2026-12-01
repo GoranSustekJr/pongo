@@ -44,6 +44,17 @@ public struct QueueItem: Sendable, Hashable, Identifiable, Codable {
     public var stid: String { track.id }
 }
 
+/// A part of the queue after the current entry, as [PlaybackQueue] lays
+/// them out.
+public enum QueuePart: String, Sendable, Codable, CaseIterable {
+    /// The entries the user queued to play next.
+    case queued
+    /// The rest of the collection the queue was started from.
+    case collection
+    /// The entries added after the collection, such as by a mix.
+    case added
+}
+
 /// How the queue repeats.
 public enum RepeatMode: String, Sendable, Codable {
     case off
@@ -236,10 +247,17 @@ public struct PlaybackQueue: Sendable, Equatable {
     }
 
     /// Inserts [item] to play after the current entry and those queued
-    /// before it, so entries queued one after another play in that order.
+    /// before it, so entries queued one after another play in that order:
+    /// the last of the entries queued next.
     public mutating func insertNext(_ item: QueueItem) {
         let at = position.map { $0 + 1 + queuedCount } ?? 0
         insert(item, atPosition: at)
+    }
+
+    /// Inserts [item] to play right after the current entry, before those
+    /// queued already: the first of the entries queued next.
+    public mutating func insertFirst(_ item: QueueItem) {
+        insert(item, atPosition: position.map { $0 + 1 } ?? 0)
     }
 
     /// Moves the entry at [index] to play next, after those already queued.
@@ -267,8 +285,47 @@ public struct PlaybackQueue: Sendable, Equatable {
     }
 
     /// Moves the entries at [offsets] of the play order to [destination], as
-    /// a list's move gives them.
-    public mutating func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+    /// a list's move gives them. With a [part], they join that part of the
+    /// queue, as when dragged out of their own: [destination] then has to
+    /// lie in that part, and only entries after the current one move.
+    public mutating func move(fromOffsets offsets: IndexSet, toOffset destination: Int, into part: QueuePart? = nil) {
+        guard let part else {
+            playOrder.moveElements(fromOffsets: offsets, toOffset: destination)
+            return
+        }
+        guard let position, !offsets.isEmpty, offsets.allSatisfy({ $0 > position && $0 < playOrder.count })
+        else { return }
+        let moving = offsets.map { playOrder[$0] }
+        // Where each part starts and ends among the entries after the current
+        // one once those moving are taken out, and where they go in
+        let rest = playOrder[(position + 1)...].filter { !moving.contains($0) }
+        let queuedEnd = rest.prefix { items[$0].isQueued }.count
+        let collectionEnd = queuedEnd + rest.dropFirst(queuedEnd).prefix { isFromCollection($0) }.count
+        let at = destination - offsets.filter { $0 < destination }.count - (position + 1)
+        let range =
+            switch part {
+            case .queued: 0...queuedEnd
+            case .collection: queuedEnd...collectionEnd
+            case .added: collectionEnd...rest.count
+            }
+        guard range.contains(at) else { return }
+        // A track joining the collection takes the place of the one before it,
+        // so turning shuffle off keeps it there
+        let neighbour = playOrder[..<destination].last { isFromCollection($0) && !moving.contains($0) }
+            ?? playOrder[destination...].first { isFromCollection($0) && !moving.contains($0) }
+        let contextIndex = neighbour.flatMap { items[$0].contextIndex } ?? 0
+        for index in moving {
+            switch part {
+            case .queued:
+                items[index].isQueued = true
+            case .collection:
+                items[index].isQueued = false
+                if items[index].contextIndex == nil { items[index].contextIndex = contextIndex }
+            case .added:
+                items[index].isQueued = false
+                items[index].contextIndex = nil
+            }
+        }
         playOrder.moveElements(fromOffsets: offsets, toOffset: destination)
     }
 

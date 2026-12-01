@@ -657,10 +657,10 @@ public final class ListeningSession {
             }
         case .remove(let ids):
             player.remove(at: ids.compactMap(index).filter { $0 != queue.currentIndex })
-        case .move(let from, let to):
+        case .move(let from, let to, let part):
             let order = queue.playOrder.count
             guard from.allSatisfy({ (0..<order).contains($0) }), (0...order).contains(to) else { return }
-            player.move(fromOffsets: IndexSet(from), toOffset: to)
+            player.move(fromOffsets: IndexSet(from), toOffset: to, into: part)
         case .playNext(let id): if let index = index(id) { player.playNext(at: index) }
         case .clearUpcoming: player.clearUpcoming()
         case .shuffle(let enabled): player.setShuffle(enabled)

@@ -217,6 +217,37 @@ public final class SocialRepository: Sendable {
         _ = try await client.post("social/answer_invite", ["session": .string(session), "accept": .bool(accept)])
     }
 
+    /// The people the user can share playlists with: whom they follow and who
+    /// follows them, each once, by name.
+    public func friends() async throws -> [Person] {
+        async let following = people()
+        async let followers = people(followers: true)
+        var seen = Set<String>()
+        return (try await following + followers)
+            .filter { !$0.isYou && seen.insert($0.code).inserted }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Shares the user's online playlist with sync key [key], whose synced
+    /// [data] it is, with the friends with [codes], or adds them to it if it's
+    /// shared already. Returns the playlist's data as it's now shared.
+    public func sharePlaylist(_ key: String, data: [String: JSONValue], with codes: [String]) async throws
+        -> [String: JSONValue]
+    {
+        let response = try await client.post(
+            "collab/share", ["key": .string(key), "data": .object(data), "codes": .array(codes.map(JSONValue.string))])
+        guard let shared = response["data"]?.object else { throw APIError.malformed("collab/share") }
+        return shared
+    }
+
+    /// Takes the person with friend code [code] out of shared playlist [key],
+    /// or the user, if [code] is `nil`.
+    public func leavePlaylist(_ key: String, removing code: String? = nil) async throws {
+        var body: [String: JSONValue] = ["key": .string(key)]
+        if let code { body["code"] = .string(code) }
+        _ = try await client.post("collab/leave", body)
+    }
+
     private static func people(_ data: JSONValue) -> [Person] {
         (data["people"]?.array ?? []).compactMap { Person(json: $0) }
     }

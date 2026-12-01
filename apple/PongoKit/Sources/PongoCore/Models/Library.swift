@@ -52,12 +52,18 @@ public struct UserPlaylist: Sendable, Hashable, Identifiable {
     public var title: String
     /// The cover image bytes, if the user set one.
     public var cover: Data?
+    /// Who's in it, if it's an online playlist shared with friends; else empty.
+    public var members: [Person]
 
-    public init(id: Int, title: String, cover: Data?) {
+    public init(id: Int, title: String, cover: Data?, members: [Person] = []) {
         self.id = id
         self.title = title
         self.cover = cover
+        self.members = members
     }
+
+    /// Whether friends edit it together with the user.
+    public var isShared: Bool { !members.isEmpty }
 }
 
 /// Which kind of playlist: of catalog tracks or of downloaded ones.
@@ -78,11 +84,14 @@ public struct OnlinePlaylistTrack: Sendable, Hashable {
     public var image: String?
     public var orderNumber: Int
     public var hidden: Bool
+    /// In a shared playlist, the friend code of whoever added it.
+    public var addedBy: String?
 
     public init(
         opid: Int, stid: String, title: String, artists: [ArtistRef], album: AlbumRef?,
-        image: String?, orderNumber: Int = -1, hidden: Bool = false
+        image: String?, orderNumber: Int = -1, hidden: Bool = false, addedBy: String? = nil
     ) {
+        self.addedBy = addedBy
         self.opid = opid
         self.stid = stid
         self.title = title
@@ -155,7 +164,9 @@ public enum LyricsAlignment: String, Sendable, CaseIterable {
 /// The user's preferences, with the defaults of a fresh install.
 public struct AppSettings: Sendable, Hashable {
     public var locale = "en"
-    public var market = "US"
+    /// The country whose catalog search uses and whose charts Home shows;
+    /// a fresh install starts with the region the device is set to.
+    public var market = Locale.current.region?.identifier ?? "US"
     public var useSyncTimeDelay = false
     public var useSyncedLyrics = true
     public var searchArtistCount = 1

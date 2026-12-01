@@ -239,6 +239,9 @@ private struct PlayerControls: View {
                 Task { await model.addToPlaylist([track], kind: .offline) }
             }
         }
+        if model.canStartRadio(track) {
+            Button(L10n.startradio, systemImage: "dot.radiowaves.left.and.right") { model.startRadio(track) }
+        }
         Divider()
         if let album = track.album, !album.id.isEmpty, !track.isDownloaded {
             Button(L10n.album, systemImage: "square.stack") { Task { await model.showAlbum(album.id) } }

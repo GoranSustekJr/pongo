@@ -46,7 +46,7 @@ public actor Database {
         return try Database(path: directory.appending(path: "pongo.sqlite").path)
     }
 
-    private static let version = 2
+    private static let version = 3
 
     private static func migrate(_ db: SQLiteConnection) throws {
         guard db.userVersion < version else { return }
@@ -56,6 +56,11 @@ public actor Database {
             }
             if db.userVersion < 2 {
                 for sql in playStatsSchema { try db.execute(sql) }
+            }
+            if db.userVersion < 3 {
+                // Shared playlists: who's in it and the server's revision, and who added each song
+                try db.execute("ALTER TABLE online_playlist ADD COLUMN collab TEXT")
+                try db.execute("ALTER TABLE opid_stid ADD COLUMN added_by TEXT")
             }
         }
         db.userVersion = version
@@ -298,7 +303,9 @@ extension Database {
     /// All online playlists, newest first.
     public func onlinePlaylists() throws -> [UserPlaylist] {
         try db.query("SELECT * FROM online_playlist ORDER BY opid DESC").map {
-            UserPlaylist(id: $0["opid"]?.int ?? 0, title: $0["title"]?.text ?? "", cover: $0["cover"]?.blob)
+            UserPlaylist(
+                id: $0["opid"]?.int ?? 0, title: $0["title"]?.text ?? "", cover: $0["cover"]?.blob,
+                members: Self.members($0["collab"]?.text))
         }
     }
 
@@ -333,7 +340,8 @@ extension Database {
                     title: row["title"]?.text ?? "",
                     artists: ArtistRef.decodeList(row["artists"]?.text),
                     album: AlbumRef.decode(row["album"]?.text), image: row["image"]?.text,
-                    orderNumber: row["order_number"]?.int ?? 0, hidden: row["hidden"]?.isTrue ?? false)
+                    orderNumber: row["order_number"]?.int ?? 0, hidden: row["hidden"]?.isTrue ?? false,
+                    addedBy: row["added_by"]?.text)
             }
     }
 
@@ -378,21 +386,28 @@ extension Database {
     private func insertOnlineTrack(_ track: OnlinePlaylistTrack, opid: Int, order: Int) throws {
         try db.execute(
             """
-            INSERT INTO opid_stid (opid, stid, title, artists, image, album, order_number, hidden)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO opid_stid (opid, stid, title, artists, image, album, order_number, hidden, added_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 .int(opid), .text(track.stid), .text(track.title),
                 .text(ArtistRef.encodeList(track.artists)), SQLValue(track.image),
-                SQLValue(track.album?.encoded), .int(order), SQLValue(track.hidden),
+                SQLValue(track.album?.encoded), .int(order), SQLValue(track.hidden), SQLValue(track.addedBy),
             ])
     }
 
     /// Rewrites online playlist [opid] to hold [tracks] in this order.
     public func reorderOnlineTracks(_ opid: Int, _ tracks: [OnlinePlaylistTrack]) throws {
         try db.transaction {
+            // Who added each song stays, in a shared playlist
+            var addedBy: [String: String] = [:]
+            for row in try db.query("SELECT stid, added_by FROM opid_stid WHERE opid = ?", [.int(opid)]) {
+                if let stid = row["stid"]?.text, let by = row["added_by"]?.text { addedBy[stid] = by }
+            }
             try db.execute("DELETE FROM opid_stid WHERE opid = ?", [.int(opid)])
             for (index, track) in tracks.enumerated() {
+                var track = track
+                if track.addedBy == nil { track.addedBy = addedBy[track.stid] }
                 try insertOnlineTrack(track, opid: opid, order: index + 1)
             }
         }
@@ -418,6 +433,26 @@ extension Database {
         try db.execute(
             "DELETE FROM opid_stid WHERE opid = ? AND stid IN (\(placeholders(stids.count)))",
             [.int(opid)] + stids.map(SQLValue.text))
+    }
+
+    /// Who's in online playlist [opid] if it's shared with friends, else empty.
+    public func onlinePlaylistMembers(_ opid: Int) throws -> [Person] {
+        Self.members(try db.query("SELECT collab FROM online_playlist WHERE opid = ?", [.int(opid)]).first?["collab"]?.text)
+    }
+
+    /// The online playlist with sync key [key], if there's one.
+    public func onlinePlaylist(syncID key: String) throws -> UserPlaylist? {
+        try db.query("SELECT * FROM online_playlist WHERE sync_id = ?", [.text(key)]).first.map {
+            UserPlaylist(
+                id: $0["opid"]?.int ?? 0, title: $0["title"]?.text ?? "", cover: $0["cover"]?.blob,
+                members: Self.members($0["collab"]?.text))
+        }
+    }
+
+    /// The members in a shared playlist's `collab` column.
+    static func members(_ collab: String?) -> [Person] {
+        guard let collab, let value = try? JSONValue.decode(Data(collab.utf8)) else { return [] }
+        return (value["members"]?.array ?? []).compactMap { Person(json: $0) }
     }
 
     public func deleteOnlinePlaylist(_ opid: Int) throws {

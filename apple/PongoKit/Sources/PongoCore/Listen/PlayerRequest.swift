@@ -13,8 +13,9 @@ public enum PlayerRequest: Codable, Sendable, Equatable {
     case skip(UUID)
     case add(track: Track, next: Bool)
     case remove([UUID])
-    /// Moves entries in play order, as a list's move gives them.
-    case move(from: [Int], to: Int)
+    /// Moves entries in play order, as a list's move gives them, into a part
+    /// of the queue when one is given; hosts that predate parts ignore it.
+    case move(from: [Int], to: Int, part: QueuePart? = nil)
     case playNext(UUID)
     case clearUpcoming
     case shuffle(Bool)

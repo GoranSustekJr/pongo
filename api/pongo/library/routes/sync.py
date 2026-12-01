@@ -10,8 +10,9 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from library import db
+from library import collab, db, devices
 from library.auth.tokens import Session, current_session
+from library.routes import social
 
 router = APIRouter()
 
@@ -54,11 +55,28 @@ async def sync(request: Request, session: Session = Depends(current_session)):
         raise HTTPException(status_code=422, detail="Bad cursor")
     parsed = [_parse_change(change if isinstance(change, dict) else {}) for change in changes]
 
+    playlists = [key for kind, key, *_ in parsed if kind == "online_playlist"]
+    editor = await social._code(session.uid) if playlists else ""
+    touched: set[str] = set()
+    stored_any = False
+
     async with db.pool.connection() as conn:
-        # One sync per user at a time, so changes commit in seq order and a pull can't skip any
-        await conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (session.uid,))
+        # One sync per user at a time, so changes commit in seq order and a pull can't
+        # skip any; changes to shared playlists also write to the other members' libraries
+        shared = await collab.shared_keys(conn, session.uid, playlists)
+        locked = await collab.member_uids(conn, shared) | {session.uid}
+        await collab.lock(conn, locked)
+        shared = await collab.shared_keys(conn, session.uid, playlists)
+        late = await collab.member_uids(conn, shared) - locked
+        if late:
+            await collab.lock(conn, late)
         lost = []
         for kind, key, data, changed_at in parsed:
+            if kind == "online_playlist" and key in shared:
+                touched |= await collab.receive(
+                    conn, session.uid, editor, key, None if data is None else json.loads(data), changed_at
+                )
+                continue
             stored = await conn.execute(
                 """
                 INSERT INTO sync_item (uid, kind, key, data, changed_at)
@@ -72,6 +90,8 @@ async def sync(request: Request, session: Session = Depends(current_session)):
             )
             if await stored.fetchone() is None:
                 lost.append((kind, key))
+            else:
+                stored_any = True
         rows = await (
             await conn.execute(
                 """
@@ -99,6 +119,13 @@ async def sync(request: Request, session: Session = Depends(current_session)):
             ).fetchall()
         else:
             winners = []
+
+    if stored_any:
+        touched.add(session.uid)
+    if touched:
+        await devices.hub.nudge(touched - {session.uid})
+        if session.uid in touched:
+            await devices.hub.nudge({session.uid}, except_device=session.device_id)
 
     return {
         "changes": [

@@ -36,6 +36,9 @@ public final class PlaybackHandoff {
     public private(set) var busyWith: String?
 
     @ObservationIgnored public var onNotice: ((TransferNotice) -> Void)?
+    /// Called when the server says the library changed, such as when a friend
+    /// changed a shared playlist, so it syncs now.
+    @ObservationIgnored public var onLibraryChanged: (() -> Void)?
     /// Whether to stay connected and take transfers, such as only while
     /// signed in and not listening along with someone.
     @ObservationIgnored public var isEnabled: () -> Bool = { true }
@@ -262,6 +265,8 @@ public final class PlaybackHandoff {
             } else {
                 send(["type": "answer", "to": from.id, "id": id, "ok": false])
             }
+        case "library":
+            onLibraryChanged?()
         case "undelivered":
             guard let id, pending?.id == id else { return }
             finish()

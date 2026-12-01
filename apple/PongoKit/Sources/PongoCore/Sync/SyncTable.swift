@@ -50,15 +50,23 @@ extension Database: SyncSource, SyncStateStore {
                 let tracks = try db.query(
                     "SELECT * FROM opid_stid WHERE opid = ? ORDER BY order_number ASC", [row["opid"] ?? .null]
                 ).map { track -> JSONValue in
-                    [
+                    var entry: [String: JSONValue] = [
                         "stid": track["stid"]?.json ?? .null, "title": track["title"]?.json ?? .null,
                         "artists": track["artists"]?.json ?? .null, "image": track["image"]?.json ?? .null,
                         "album": track["album"]?.json ?? .null,
                         "hidden": .bool(track["hidden"]?.isTrue ?? false),
                     ]
+                    // Only in shared playlists, so other playlists sync as they always have
+                    if let by = track["added_by"]?.text { entry["added_by"] = .string(by) }
+                    return .object(entry)
                 }
                 var data: [String: JSONValue] = ["title": row["title"]?.json ?? .null, "tracks": .array(tracks)]
                 data.merge(Self.cover(row["cover"])) { $1 }
+                // A shared playlist's members and the revision it was last synced at,
+                // which the server merges the device's changes against
+                if let collab = row["collab"]?.text, let value = try? JSONValue.decode(Data(collab.utf8)) {
+                    data["collab"] = value
+                }
                 return (try syncID("online_playlist", "opid", row), SyncItem(data: data))
             }
         case "local_playlist":
@@ -180,7 +188,12 @@ extension Database: SyncSource, SyncStateStore {
         case "online_playlist":
             try applyPlaylist(
                 item.key, data, table: "online_playlist", idColumn: "opid", tracksTable: "opid_stid",
-                trackColumns: ["stid", "title", "artists", "image", "album"])
+                trackColumns: ["stid", "title", "artists", "image", "album", "added_by"])
+            if let data {
+                try db.execute(
+                    "UPDATE online_playlist SET collab = ? WHERE sync_id = ?",
+                    [data["collab"].map { .text($0.encodedString()) } ?? .null, key])
+            }
         case "local_playlist":
             try applyPlaylist(
                 item.key, data, table: "local_playlist", idColumn: "lpid", tracksTable: "lpid_track_id",

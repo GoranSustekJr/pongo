@@ -140,6 +140,29 @@
         }
       }
     },
+    "addfriends": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add friends"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freunde hinzufügen"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaj prijatelje"
+          }
+        }
+      }
+    },
     "addsongtoplaylist": {
       "extractionState": "manual",
       "localizations": {
@@ -1658,6 +1681,29 @@
         }
       }
     },
+    "collabhint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everyone in it can add, remove and reorder songs, hide them, rename the playlist and change its cover. Changes show up on everyone's devices."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle darin können Songs hinzufügen, entfernen, umsortieren und ausblenden, die Playlist umbenennen und das Cover ändern. Änderungen erscheinen auf den Geräten aller."
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Svi u njoj mogu dodavati, uklanjati, premještati i skrivati pjesme, preimenovati playlistu i mijenjati naslovnicu. Promjene se pojavljuju na uređajima svih."
+          }
+        }
+      }
+    },
     "compilations": {
       "extractionState": "manual",
       "localizations": {
@@ -2827,6 +2873,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Playlista ne smije biti u reprodukciji dok ga uređujete. Da biste ga uredili, zaustavite Playlista"
+          }
+        }
+      }
+    },
+    "editwithfriends": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit with friends"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Freunden bearbeiten"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uređuj s prijateljima"
           }
         }
       }
@@ -5683,6 +5752,52 @@
         }
       }
     },
+    "leaveplaylist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave playlist"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist verlassen"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Napusti playlistu"
+          }
+        }
+      }
+    },
+    "leaveplaylistbody": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It leaves your library on all your devices. The others keep it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie verschwindet auf all deinen Geräten aus deiner Mediathek. Die anderen behalten sie."
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nestat će iz tvoje biblioteke na svim tvojim uređajima. Ostali je zadržavaju."
+          }
+        }
+      }
+    },
     "leavesession": {
       "extractionState": "manual",
       "localizations": {
@@ -6827,6 +6942,29 @@
         }
       }
     },
+    "newsharedplaylist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New shared playlist"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue geteilte Playlist"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nova zajednička playlista"
+          }
+        }
+      }
+    },
     "next": {
       "extractionState": "manual",
       "localizations": {
@@ -6961,6 +7099,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prati prijatelje da ih možeš pozvati."
+          }
+        }
+      }
+    },
+    "nofriendstoshare": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow friends, or have them follow you, to share playlists with them."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folge Freunden oder lass sie dir folgen, um Playlists mit ihnen zu teilen."
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prati prijatelje ili neka oni prate tebe da bi s njima dijelio playliste."
           }
         }
       }
@@ -7494,6 +7655,29 @@
         }
       }
     },
+    "nowsharedwith": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now shared with"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt geteilt mit"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sada dijeliš s"
+          }
+        }
+      }
+    },
     "off": {
       "extractionState": "manual",
       "localizations": {
@@ -7977,6 +8161,29 @@
         }
       }
     },
+    "peopleinplaylist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People in this playlist"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personen in dieser Playlist"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Osobe u ovoj playlisti"
+          }
+        }
+      }
+    },
     "personnotfound": {
       "extractionState": "manual",
       "localizations": {
@@ -7996,6 +8203,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nitko na ovom poslužitelju nema taj kod"
+          }
+        }
+      }
+    },
+    "pickfriends": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose friends"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freunde auswählen"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odaberi prijatelje"
           }
         }
       }
@@ -8989,6 +9219,29 @@
         }
       }
     },
+    "radioof": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio of"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio von"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio prema"
+          }
+        }
+      }
+    },
     "recentsearches": {
       "extractionState": "manual",
       "localizations": {
@@ -9330,6 +9583,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ukloni iz reda"
+          }
+        }
+      }
+    },
+    "removeperson": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukloni"
+          }
+        }
+      }
+    },
+    "removepersonbody": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The playlist leaves their library."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Playlist verschwindet aus ihrer Mediathek."
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlista će nestati iz njihove biblioteke."
           }
         }
       }
@@ -10507,6 +10806,75 @@
         }
       }
     },
+    "sharedplaylist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared playlist"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilte Playlist"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zajednička playlista"
+          }
+        }
+      }
+    },
+    "sharedwith": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared with"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilt mit"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dijeliš s"
+          }
+        }
+      }
+    },
+    "sharefailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't share the playlist"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist konnte nicht geteilt werden"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlista nije podijeljena"
+          }
+        }
+      }
+    },
     "sharelyrics": {
       "extractionState": "manual",
       "localizations": {
@@ -11423,6 +11791,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Početna stranica"
+          }
+        }
+      }
+    },
+    "startradio": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start radio"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio starten"
+          }
+        },
+        "hr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokreni radio"
           }
         }
       }

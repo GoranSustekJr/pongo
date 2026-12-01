@@ -63,6 +63,7 @@ final class AppModel {
     /// Invitations the user answered, which a later check may still return.
     @ObservationIgnored private var answeredInvites: Set<String> = []
     @ObservationIgnored private var inviteWatcher: Task<Void, Never>?
+    @ObservationIgnored private var pendingSync: Task<Void, Never>?
     private(set) var favouriteIDs: Set<String> = []
     private(set) var downloadedIDs: Set<String> = []
     /// The online playlists kept downloaded on this device: their songs
@@ -182,6 +183,10 @@ final class AppModel {
         handoff.isEnabled = { [weak self] in
             guard let self else { return false }
             return self.auth.isSignedIn && !self.listening.isActive
+        }
+        // A friend changed a shared playlist, or another device the library
+        handoff.onLibraryChanged = { [weak self] in
+            Task { await self?.sync.sync() }
         }
         handoff.onNotice = { [weak self] notice in
             guard let self else { return }
@@ -383,6 +388,18 @@ final class AppModel {
     func libraryChanged() {
         localRevision += 1
         Task { await reloadLibraryIDs() }
+        syncSoon()
+    }
+
+    /// Syncs a moment after the last of a burst of changes, so friends in a
+    /// shared playlist and the user's other devices get them right away.
+    func syncSoon() {
+        pendingSync?.cancel()
+        pendingSync = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            await self?.sync.sync()
+        }
     }
 
     func reloadLibraryIDs() async {
@@ -413,6 +430,17 @@ final class AppModel {
         } else if !favouriteIDs.contains(item.stid) {
             await toggleFavourite(item.track)
         }
+    }
+
+    /// Whether [track] can start a radio: catalog tracks only, as files from
+    /// the device have no similar songs to find.
+    func canStartRadio(_ track: Track) -> Bool { track.id.allSatisfy(\.isNumber) }
+
+    /// Plays [track] and then songs like it, for as long as it plays.
+    func startRadio(_ track: Track) {
+        Haptics.tap()
+        messages.show(L10n.radioof, detail: track.name, systemImage: "dot.radiowaves.left.and.right")
+        Task { await player.startRadio(from: track) }
     }
 
     func toggleFavourite(_ track: Track) async {

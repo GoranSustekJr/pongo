@@ -55,6 +55,19 @@ private func item(_ stid: String) -> QueueItem {
         #expect(queue.playOrder.sorted() == Array(0..<11))
     }
 
+    @Test func firstAndLastToQueueGoToEitherEndOfTheQueuedSongs() {
+        var queue = PlaybackQueue()
+        queue.replace(with: ["a", "b", "c"].map(item), startingAt: 0)
+        queue.append(item("added"))
+        for (stid, first) in [("x", false), ("y", false), ("z", true)] {
+            var entry = item(stid)
+            entry.isQueued = true
+            if first { queue.insertFirst(entry) } else { queue.insertNext(entry) }
+        }
+        #expect(queue.playOrder.map { queue.items[$0].stid } == ["a", "z", "x", "y", "b", "c", "added"])
+        #expect(queue.queuedCount == 3)
+    }
+
     @Test func shufflingOnlyReordersTheRestOfTheCollection() {
         var queue = PlaybackQueue()
         queue.replace(with: (0..<12).map { item("\($0)") }, startingAt: 0)
@@ -184,6 +197,40 @@ private func item(_ stid: String) -> QueueItem {
         #expect(queue.playOrder.map { queue.items[$0].stid } == ["b", "c", "a"])
         #expect(queue.current?.stid == "a")
     }
+
+    @Test func movingIntoAnotherPartJoinsIt() {
+        var queue = PlaybackQueue()
+        queue.replace(with: ["a", "b", "c", "d", "e"].map(item), startingAt: 0)
+        queue.append(QueueItem(track: item("m").track, collectionID: "mix", duration: 1, isMix: true))
+        func order() -> [String] { queue.playOrder.map { queue.items[$0].stid } }
+
+        // "d" from the collection to play next
+        queue.move(fromOffsets: [3], toOffset: 1, into: .queued)
+        #expect(order() == ["a", "d", "b", "c", "e", "m"])
+        #expect(queue.queuedCount == 1)
+        #expect(queue.collectionCount == 3)
+
+        // Back to the start of the collection: same place, other part
+        queue.move(fromOffsets: [1], toOffset: 2, into: .collection)
+        #expect(order() == ["a", "d", "b", "c", "e", "m"])
+        #expect(queue.queuedCount == 0)
+        #expect(queue.collectionCount == 4)
+
+        // The mix's track into the collection, after "b"
+        queue.move(fromOffsets: [5], toOffset: 3, into: .collection)
+        #expect(order() == ["a", "d", "b", "m", "c", "e"])
+        #expect(queue.collectionCount == 5)
+
+        // "b" to the end, after the collection
+        queue.move(fromOffsets: [2], toOffset: 6, into: .added)
+        #expect(order() == ["a", "d", "m", "c", "e", "b"])
+        #expect(queue.collectionCount == 4)
+
+        // Destinations outside the part, and the current entry, don't move
+        queue.move(fromOffsets: [2], toOffset: 1, into: .added)
+        queue.move(fromOffsets: [0], toOffset: 1, into: .queued)
+        #expect(order() == ["a", "d", "m", "c", "e", "b"])
+    }
 }
 
 @Suite struct ModelTests {
@@ -310,6 +357,7 @@ private func item(_ stid: String) -> QueueItem {
         let requests: [(PlayerRequest, String)] = [
             (.pause, "pause"), (.seek(12), "seek"), (.skip(UUID()), "skip"),
             (.add(track: item("1").track, next: true), "add"), (.move(from: [2], to: 0), "move"),
+            (.move(from: [2], to: 0, part: .queued), "move"),
             (.repeatMode(.one), "repeatMode"),
             (.replace(collectionID: "c", tracks: [], index: nil, shuffle: false), "replace"),
         ]

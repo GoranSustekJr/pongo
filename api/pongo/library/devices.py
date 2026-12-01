@@ -71,6 +71,14 @@ class Hub:
             self.users.pop(uid, None)
         await self._announce(uid)
 
+    async def nudge(self, uids, except_device: str | None = None) -> None:
+        """Tells the open devices of [uids], but [except_device], that their library
+        changed on the server, so they sync now instead of on their next round."""
+        for uid in set(uids):
+            for device in list(self.users.get(uid, {}).values()):
+                if device.device_id != except_device:
+                    await self._send(device, {"type": "library"})
+
     async def handle(self, uid: str, device: Device, message: dict) -> None:
         kind = message.get("type")
         if kind == "ping":

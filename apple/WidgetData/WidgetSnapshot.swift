@@ -14,6 +14,8 @@ nonisolated struct WidgetSnapshot: Codable, Sendable {
 
     var nowPlaying: Song?
     var isPlaying = false
+    /// The next few songs in the queue, for the Mac's larger widgets.
+    var upNext: [Song]?
     /// The cover's colors as RGB from 0 to 1: a deep one to draw on, and a
     /// pale one for highlights.
     var background: [Double] = []
@@ -58,7 +60,10 @@ nonisolated enum PongoLinks {
 nonisolated enum PongoWidgetKind {
     static let nowPlaying = "PongoNowPlaying"
     static let topSongs = "PongoTopSongs"
+    /// The Mac's extra large widget with both.
+    static let overview = "PongoOverview"
     /// What Mac widgets tell the app, as distributed notifications.
     static let togglePlayback = Notification.Name("PongoWidgetTogglePlayback")
     static let skipToNext = Notification.Name("PongoWidgetSkipToNext")
+    static let skipToPrevious = Notification.Name("PongoWidgetSkipToPrevious")
 }
